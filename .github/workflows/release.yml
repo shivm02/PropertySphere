@@ -1,0 +1,30 @@
+name: PropertySphere Release & Staging Deploy
+on:
+  push: { tags: ["v*.*.*"] }
+  workflow_dispatch:
+    inputs:
+      environment: { description: "Target environment", required: true, default: "staging", type: choice, options: [staging, production] }
+permissions: { contents: read, packages: write }
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${GITHUB_REF_NAME:-staging}"
+          docker build -t ghcr.io/${OWNER_LOWER}/propertysphere-api:${TAG} ./apps/api
+          docker build -t ghcr.io/${OWNER_LOWER}/propertysphere-web:${TAG} ./apps/web
+          docker build -t ghcr.io/${OWNER_LOWER}/propertysphere-analytics:${TAG} ./apps/analytics
+          docker build -t ghcr.io/${OWNER_LOWER}/propertysphere-storage:${TAG} ./apps/storage
+      - if: github.event_name == 'push'
+        run: |
+          OWNER_LOWER=$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')
+          TAG="${GITHUB_REF_NAME}"
+          docker push ghcr.io/${OWNER_LOWER}/propertysphere-api:${TAG}
+          docker push ghcr.io/${OWNER_LOWER}/propertysphere-web:${TAG}
+          docker push ghcr.io/${OWNER_LOWER}/propertysphere-analytics:${TAG}
+          docker push ghcr.io/${OWNER_LOWER}/propertysphere-storage:${TAG}

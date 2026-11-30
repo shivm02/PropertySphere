@@ -1,0 +1,54 @@
+name: PropertySphere CI
+on:
+  push: { branches: [main, develop] }
+  pull_request: { branches: [main, develop] }
+permissions: { contents: read }
+jobs:
+  api-checks:
+    name: API Lint, Unit/HTTP Tests & Build
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=critical || true
+  web-checks:
+    name: Web Typecheck, Vitest RTL & Next.js Build
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/web } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "20" }
+      - run: npm install
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4013/api/v1
+          NEXT_PUBLIC_APP_URL: http://localhost:3013
+  analytics-checks:
+    name: Python FastAPI Pytest & Benchmark
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: apps/analytics } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: pytest -v
+      - run: python -m app.benchmark
+  docker-compose-validate:
+    name: Docker Compose & Image Build Verification
+    runs-on: ubuntu-latest
+    needs: [api-checks, web-checks, analytics-checks]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cp .env.example .env
+      - run: docker compose config -q
+      - run: docker compose build storage analytics api web

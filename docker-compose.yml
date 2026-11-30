@@ -1,0 +1,209 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: ps-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-propertysphere}
+      POSTGRES_USER: ${POSTGRES_USER:-ps_app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_local_pg_password_2026}
+    ports:
+      - "${POSTGRES_PORT:-5443}:5432"
+    volumes:
+      - ps_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-ps_app} -d ${POSTGRES_DB:-propertysphere}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ps_backend
+
+  redis:
+    image: redis:7-alpine
+    container_name: ps-redis
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      - "${REDIS_PORT:-6393}:6379"
+    volumes:
+      - ps_redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - ps_backend
+
+  storage:
+    build:
+      context: ./apps/storage
+      dockerfile: Dockerfile
+    container_name: ps-storage
+    restart: unless-stopped
+    environment:
+      PORT: 9000
+      STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET:-replace_with_storage_hmac_secret_min_32_chars_dev}
+      STORAGE_DATA_DIR: /data/buckets
+    ports:
+      - "${STORAGE_PORT:-9013}:9000"
+    volumes:
+      - ps_storage:/data/buckets
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 4s
+      retries: 8
+    networks:
+      - ps_backend
+      - ps_frontend
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    container_name: ps-mailpit
+    restart: unless-stopped
+    ports:
+      - "${MAILPIT_SMTP_PORT:-1035}:1025"
+      - "${MAILPIT_UI_PORT:-8035}:8025"
+    networks:
+      - ps_backend
+
+  analytics:
+    build:
+      context: ./apps/analytics
+      dockerfile: Dockerfile
+    container_name: ps-analytics
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: info
+    ports:
+      - "${ANALYTICS_PORT:-8013}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ps_backend
+
+  api:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: ps-api
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_ENV: ${APP_ENV:-local}
+      APP_VERSION: ${APP_VERSION:-1.0.0}
+      PORT: 4000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ps_app}:${POSTGRES_PASSWORD:-change_me_local_pg_password_2026}@postgres:5432/${POSTGRES_DB:-propertysphere}
+      REDIS_URL: redis://redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace_with_dev_access_secret_min_32_chars_propertysphere}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace_with_dev_refresh_secret_min_32_chars_propertysphere}
+      JWT_ACCESS_TTL: ${JWT_ACCESS_TTL:-30m}
+      JWT_REFRESH_TTL: ${JWT_REFRESH_TTL:-7d}
+      ANALYTICS_SERVICE_URL: http://analytics:8000
+      STORAGE_SERVICE_URL: http://storage:9000
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-http://localhost:9013}
+      STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET:-replace_with_storage_hmac_secret_min_32_chars_dev}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_sandbox_propertysphere_demo_secret_2026}
+      ESIGN_SANDBOX_SECRET: ${ESIGN_SANDBOX_SECRET:-esign_sandbox_non_binding_secret_2026}
+      ESIGN_ENVIRONMENT: ${ESIGN_ENVIRONMENT:-SANDBOX_NON_BINDING}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-notifications@propertysphere.local}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3013,http://127.0.0.1:3013}
+      AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      AUTO_SEED: ${AUTO_SEED:-true}
+    ports:
+      - "${API_PORT:-4013}:4000"
+    volumes:
+      - ./docs:/app/docs:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      analytics:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks:
+      - ps_backend
+      - ps_frontend
+
+  worker:
+    build:
+      context: ./apps/api
+      dockerfile: Dockerfile
+    container_name: ps-worker
+    restart: unless-stopped
+    command: ["node", "dist/jobs/worker.js"]
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      APP_ENV: ${APP_ENV:-local}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-ps_app}:${POSTGRES_PASSWORD:-change_me_local_pg_password_2026}@postgres:5432/${POSTGRES_DB:-propertysphere}
+      REDIS_URL: redis://redis:6379/0
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-replace_with_dev_access_secret_min_32_chars_propertysphere}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace_with_dev_refresh_secret_min_32_chars_propertysphere}
+      ANALYTICS_SERVICE_URL: http://analytics:8000
+      STORAGE_SERVICE_URL: http://storage:9000
+      STORAGE_SIGNING_SECRET: ${STORAGE_SIGNING_SECRET:-replace_with_storage_hmac_secret_min_32_chars_dev}
+      PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-whsec_sandbox_propertysphere_demo_secret_2026}
+      ESIGN_SANDBOX_SECRET: ${ESIGN_SANDBOX_SECRET:-esign_sandbox_non_binding_secret_2026}
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
+      SMTP_FROM: ${SMTP_FROM:-notifications@propertysphere.local}
+    depends_on:
+      api:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - ps_backend
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4013/api/v1}
+        NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3013}
+    container_name: ps-web
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4013/api/v1}
+      NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3013}
+    ports:
+      - "${WEB_PORT:-3013}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    networks:
+      - ps_frontend
+
+networks:
+  ps_frontend:
+    driver: bridge
+  ps_backend:
+    driver: bridge
+
+volumes:
+  ps_pgdata:
+  ps_redisdata:
+  ps_storage:

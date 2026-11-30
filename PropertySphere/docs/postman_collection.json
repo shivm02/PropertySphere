@@ -1,0 +1,184 @@
+{
+  "info": {
+    "name": "PropertySphere API Collection (Project 13)",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4013/api/v1"
+    },
+    {
+      "key": "analyticsUrl",
+      "value": "http://localhost:8013"
+    },
+    {
+      "key": "ownerToken",
+      "value": ""
+    },
+    {
+      "key": "tenantToken",
+      "value": ""
+    },
+    {
+      "key": "adminToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "Health - API",
+      "request": {
+        "method": "GET",
+        "url": "http://localhost:4013/health"
+      }
+    },
+    {
+      "name": "Health - FastAPI Analytics",
+      "request": {
+        "method": "GET",
+        "url": "{{analyticsUrl}}/health"
+      }
+    },
+    {
+      "name": "Auth - Login Owner",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('ownerToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"owner@propertysphere.local\",\"password\":\"PropertySphere#2026\"}"
+        }
+      }
+    },
+    {
+      "name": "Auth - Login Active Tenant",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('tenantToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"tenant@propertysphere.local\",\"password\":\"PropertySphere#2026\"}"
+        }
+      }
+    },
+    {
+      "name": "Auth - Login Admin",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('adminToken', pm.response.json().data.accessToken);"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\"email\":\"admin@propertysphere.local\",\"password\":\"PropertySphere#2026\"}"
+        }
+      }
+    },
+    {
+      "name": "Geo Search - Near Indiranagar",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/listings?lat=12.9749&lng=77.6412&radiusKm=12&sortBy=distance"
+      }
+    },
+    {
+      "name": "Owner - Portfolio Analytics (FastAPI)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{ownerToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/analytics/portfolio"
+      }
+    },
+    {
+      "name": "Tenant - Rent Schedules",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tenantToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/rent/schedules"
+      }
+    },
+    {
+      "name": "Tenant - Presigned Document URL",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{tenantToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/documents/77777777-7777-4777-8777-777777777701/access-url"
+      }
+    },
+    {
+      "name": "Admin - Incident Diagnostics",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{adminToken}}"
+          }
+        ],
+        "url": "{{baseUrl}}/incidents/diagnostics"
+      }
+    }
+  ]
+}
