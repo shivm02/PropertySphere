@@ -1,9 +1,0 @@
-# Assessment 15: Incident Simulation & Recovery Runbook
-
-| # | Incident Scenario | Detection Signal | Root Cause Control | Automated Recovery & Regression Test |
-| :-: | :--- | :--- | :--- | :--- |
-| 1 | **Incorrect Unit Availability Drift** | `GET /api/v1/incidents/diagnostics` (`availabilityDrift`) | External or aborted write leaves `units.status` out of sync with `leases.status='ACTIVE'` | `POST /api/v1/incidents/reconcile-availability` reconciles transactionally and writes `AVAILABILITY_RECONCILED` audit entry. |
-| 2 | **Duplicate Rental Application** | HTTP `409 DUPLICATE_APPLICATION` | Double-click or retry submitting a second active application for same `(unit_id, applicant_id)` | Partial unique index `uq_active_application_per_unit` + `Idempotency-Key` middleware replays original response safely. |
-| 3 | **Rent Payment / Webhook Mismatch** | `payments.status='MISMATCH_FLAGGED'`, `webhook_events.status='REJECTED'` | Tampered webhook signature or settled amount differing from `expected_amount` | `verifyPaymentWebhookSignature` rejects forged webhooks with `401`; amount variances flag record without crediting rent schedule. |
-| 4 | **Confidential Document Exposure (IDOR)** | HTTP `403 DOCUMENT_ACCESS_DENIED` + `audit_logs` entry | Unauthorized tenant/owner requesting another lease's document URL | `canAccessDocument` verifies lease/ownership server-side; storage requires user-bound expiring HMAC signature (`uid`, `expires`, `sig`). |
-| 5 | **Failed Lease Workflow / Overlapping Lease** | HTTP `409 OVERLAPPING_LEASE_CONFLICT` or `failed_jobs` DLQ row | Concurrent activation for overlapping dates or transient notification failure | PostgreSQL `EXCLUDE USING gist (unit_id WITH =, daterange(start_date, end_date, '[)') WITH &&)` blocks overlap; DLQ jobs retry via `/incidents/failed-jobs/:id/retry`. |
